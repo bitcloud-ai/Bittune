@@ -248,9 +248,9 @@ class FakeCore:
                 "truncated": False,
             }
         if argv[:2] == ["run", "--rm"]:
-            if "--help" in argv:
+            if "--help" in argv or "--help=all" in argv:
                 joined = " ".join(argv)
-                return {"args": args, "exit_code": 0, "stdout": SGLANG_HELP if "sglang.launch_server" in joined else VLLM_HELP, "stderr": "", "duration_ms": 1, "truncated": False}
+                return {"args": args, "exit_code": 0, "stdout": SGLANG_HELP if "sglang.launch_server" in joined else control.get("vllm_help", VLLM_HELP), "stderr": "", "duration_ms": 1, "truncated": False}
             return fail("unexpected --rm run\n")
         if argv[:2] == ["run", "-d"]:
             if not control.get("run_ok", True):
@@ -372,6 +372,30 @@ class FakeDockerServiceLifecycleTest(unittest.TestCase):
         joined = " ".join(argv)
         self.assertIn("HF_HUB_OFFLINE=1", joined)
         self.assertIn("/root/.cache/huggingface:ro", joined)
+
+    def test_cpu_help_does_not_change_launch_devices_and_reports_skipped_defaults(self) -> None:
+        self.core.set_control(gpus=TWO_GPUS, vllm_help=VLLM_HELP.replace("--swap-space <float>", ""))
+        plan_id = self.frozen_plan(self.snapshot_id(), {"gpu_device_ids": [1]})
+        started = self.core.request(deploy_service, {"action": "start", "plan_id": plan_id, "ready_timeout_seconds": 0})
+        probe, launch = [c for c in self.docker_calls() if c[1] == "run"]
+        self.assertEqual(probe[-1], "--help=all")
+        self.assertIn("VLLM_TARGET_DEVICE=cpu", probe)
+        self.assertNotIn("--gpus", probe)
+        self.assertNotIn("VLLM_TARGET_DEVICE=cpu", launch)
+        self.assertEqual(launch[launch.index("--gpus") + 1], "device=1")
+        self.assertNotIn("--swap-space", launch)
+        self.assertEqual(started["data"]["service"]["serving_spec"]["swap_space_gib"], 4)
+        self.assertIn("swap_space_gib=4", started["warnings"][0])
+        self.assertIn("--swap-space", started["warnings"][0])
+        self.assertEqual(self.core.store.get_run(started["run_id"])["observation"]["warnings"], started["warnings"])
+
+    def test_unsupported_explicit_swap_change_still_blocks_before_launch(self) -> None:
+        self.core.set_control(gpus=TWO_GPUS, vllm_help=VLLM_HELP.replace("--swap-space <float>", ""))
+        plan_id = self.frozen_plan(self.snapshot_id(), {"swap_space_gib": 2})
+        with self.assertRaises(ContractError) as raised:
+            self.core.request(deploy_service, {"action": "start", "plan_id": plan_id})
+        self.assertEqual(raised.exception.code, "runtime_cli_incompatible")
+        self.assertFalse(any(c[1:3] == ["run", "-d"] for c in self.docker_calls()))
 
     def test_invalid_ready_timeout_is_rejected_before_container_creation(self) -> None:
         snapshot_id = self.snapshot_id()

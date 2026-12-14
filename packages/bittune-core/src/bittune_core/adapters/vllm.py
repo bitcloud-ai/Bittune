@@ -128,7 +128,7 @@ def fingerprint(configuration: dict[str, Any]) -> str:
     return sha256_bytes(canonical_json({"capability_version": CAPABILITY_VERSION, "configuration": materialize(configuration)}).encode("utf-8"))
 
 
-def compile_engine_args(configuration: dict[str, Any], supported_flags: list[str] | None = None) -> list[str]:
+def compile_engine_args(configuration: dict[str, Any], supported_flags: list[str] | None = None, *, warnings: list[str] | None = None) -> list[str]:
     config = materialize(configuration)
     flags = set(supported_flags) if supported_flags is not None else None
     args: list[str] = []
@@ -146,6 +146,8 @@ def compile_engine_args(configuration: dict[str, Any], supported_flags: list[str
                 {"flag": flag, "parameter": name},
             )
         if not append_ok:
+            if warnings is not None and config[name] is not False:
+                warnings.append(f"镜像帮助中未列出 {flag}，未向引擎传入计划默认值 {name}={config[name]}。")
             continue
         if descriptor["type"] == "boolean":
             if config[name] or name == "enable_prefix_caching":
