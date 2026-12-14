@@ -180,9 +180,19 @@ test("发行完全体：空目录 spawn dist 过解析 / 装配 / 会话三层�
 
 		const doctor = await spawnCaptured(process.execPath, [bundle, "doctor"], { cwd: sandbox, env, timeoutMs: 90_000 });
 		const doctorOut = `${doctor.stdout}\n${doctor.stderr}`;
+		assert.ok(doctorOut.includes("CLI entry: ") && doctorOut.includes(join("dist", "bittune.js")));
+		assert.match(doctorOut, /Agent API key environment: BITTUNE_TEST_API_KEY/);
+		assert.doesNotMatch(doctorOut, /test-key/);
 		assert.match(doctorOut, /Runtime assembled:/, doctorOut);
 		assert.doesNotMatch(doctorOut, /Runtime assembled: failed/, doctorOut);
 		assert.match(doctorOut, /Runtime assembled: 15 tools/, doctorOut);
+
+		const withoutKey = { ...env };
+		delete withoutKey.BITTUNE_TEST_API_KEY;
+		const missing = await spawnCaptured(process.execPath, [bundle, "doctor"], { cwd: sandbox, env: withoutKey });
+		assert.equal(missing.code, 1);
+		assert.match(missing.stdout, /Agent authentication: missing/);
+		assert.match(missing.stdout, /Agent API key environment: BITTUNE_TEST_API_KEY/);
 
 		const session = await spawnCaptured(process.execPath, [bundle, "read note.txt"], {
 			cwd: sandbox,

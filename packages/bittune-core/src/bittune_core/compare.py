@@ -382,11 +382,16 @@ def _compute_deltas(baseline: dict[str, Any], others: list[dict[str, Any]], obje
     shared = sorted(set(baseline_metrics) & set().union(*(set(other.get("metrics", {})) for other in others)))
     if objective:
         if objective not in baseline_metrics:
+            common = [name for name in shared if baseline_metrics[name] != 0 and all(
+                _finite_number((other.get("metrics") or {}).get(name)) is not None for other in others
+            )]
+            example = "output_tokens_per_second" if "output_tokens_per_second" in common else next(iter(common), None)
+            hint = f"例如 objective={example}。" if example else "请先核对各组共有的实测指标。"
             raise ContractError(
                 "invalid_input",
-                f"objective {objective} 不在基准实测指标中。",
+                "objective 只接受一个实测指标名，当前值不在基准实测指标中。",
                 {"objective": objective, "available": sorted(baseline_metrics)},
-                remediation="objective 必须是 BenchmarkResult.metrics 中已存在的指标。",
+                remediation=f"{hint}成功率、时延等附加条件可写入 hypothesis 说明，需另行核验。",
             )
     else:
         objective = "requests_per_second" if "requests_per_second" in baseline_metrics else ("output_tokens_per_second" if "output_tokens_per_second" in baseline_metrics else (shared[0] if shared else None))

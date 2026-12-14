@@ -244,7 +244,7 @@ Options:
   --base-url <url>       OpenAI-compatible endpoint base URL
   --model-id <id>        Agent model ID
   --provider-id <id>     Provider ID (default: bittune-agent)
-  --api-key-env <name>   Environment variable containing the API key
+  --api-key-env <name>   API key variable (default: BITTUNE_AGENT_LLM_API_KEY)
   --session <id>         Resume a persisted Bittune session, optionally with an initial message
   --help                 Show this help`);
 }
@@ -310,9 +310,10 @@ async function configure(options: BittuneConfigureOptions): Promise<void> {
 async function doctor(): Promise<void> {
 	const paths = resolveBittunePaths();
 	await ensureDirectories(paths);
+	console.log(`Bittune ${VERSION}`);
+	console.log(`CLI entry: ${fileURLToPath(import.meta.url)}`);
+	console.log(`Agent directory: ${paths.agent}`);
 	if (!(await isBittuneAgentConfigurationInitialized(paths.agent))) {
-		console.log(`Bittune ${VERSION}`);
-		console.log(`Agent directory: ${paths.agent}`);
 		console.log("Agent configuration: not initialized");
 		console.log("Run `bittune configure --base-url <url> --model-id <id>`; previous Agent configuration is not imported.");
 		process.exitCode = 1;
@@ -329,25 +330,30 @@ async function doctor(): Promise<void> {
 	const providerId = settingsManager.getDefaultProvider();
 	const modelId = settingsManager.getDefaultModel();
 	const model = providerId && modelId ? modelRuntime.getModel(providerId, modelId) : undefined;
-	console.log(`Bittune ${VERSION}`);
-	console.log(`Agent directory: ${paths.agent}`);
+	const authAvailable = model && modelRuntime.hasConfiguredAuth(model.provider);
+	const keyVariables = providerId && modelRuntime.getProviderAuthStatus(providerId).envVarNames;
 	console.log(`State directory: ${paths.state}`);
 	console.log(`Core directory: ${paths.core}`);
 	console.log(`Agent model selection: ${model && providerId ? `${providerId}/${model.id}` : "missing"}`);
-	console.log(`Agent authentication: ${model && modelRuntime.hasConfiguredAuth(model.provider) ? "available" : "missing"}`);
+	console.log(`Agent authentication: ${authAvailable ? "available" : "missing"}`);
+	if (keyVariables) {
+		console.log(`Agent API key environment: ${keyVariables.join(", ")}`);
+		if (model && !authAvailable) console.log("Export the configured variable in this shell or rerun bittune configure with --api-key-env <name>.");
+	}
 	console.log(`Approval policy: ${settingsManager.getSecurityMode()}（用 /security manual|agent|full 修改）`);
 	if (!model) {
 		console.log("Python Core: skipped (Agent model not initialized).");
 	} else {
 		try {
 			const coreProbe = probeCore({ coreHome: paths.core });
+			console.log(`Core interpreter: ${coreProbe.python}`);
 			console.log(`Python Core: ${coreProbe.version} @ ${paths.core}`);
 		} catch (error) {
 			console.log(`Python Core: unavailable (${error instanceof Error ? error.message : String(error)})`);
 			process.exitCode = 1;
 		}
 	}
-	if (!model || !modelRuntime.hasConfiguredAuth(model.provider)) process.exitCode = 1;
+	if (!authAvailable) process.exitCode = 1;
 		console.log("Domain prerequisites (needed only when the goal touches them):");
 		const { runChecks, renderCheckLines } = await import("./cli/install/checks.ts");
 		for (const line of renderCheckLines(await runChecks())) console.log(line);

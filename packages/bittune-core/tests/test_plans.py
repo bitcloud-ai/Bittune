@@ -313,6 +313,22 @@ class PlanContractTest(unittest.TestCase):
         after = self.core.store.get_fact("deployment_plan", plan_id)
         self.assertEqual(after["content_hash"], before["content_hash"])
 
+    def test_derived_goal_is_not_a_serving_override(self) -> None:
+        base = self.core.request(plan_deployment, {
+            **plan_create_request(self.snapshot_id()), "serving_spec": {"max_num_seqs": 8, "gpu_device_ids": [1]},
+        })["data"]["plan"]
+        request = {"action": "create", "prior_source": "none", "based_on_plan_id": base["plan_id"], "goal": "max_num_seqs=16"}
+        copied = self.core.request(plan_deployment, request)
+        self.assertEqual(copied["data"]["plan"]["serving_spec"]["max_num_seqs"], 8)
+        self.assertIn("serving_spec", copied["warnings"][0])
+        partial = self.core.request(plan_deployment, {**request, "serving_spec": {"max_num_seqs": 16}})
+        self.assertIn("gpu_device_ids", partial["warnings"][0])
+        updated = self.core.request(plan_deployment, {
+            **request, "serving_spec": {**base["serving_spec"], "max_num_seqs": 16},
+        })
+        self.assertEqual(updated["data"]["plan"]["serving_spec"]["max_num_seqs"], 16)
+        self.assertNotIn("warnings", updated)
+
     def test_based_on_plan_copies_into_a_new_draft(self) -> None:
         snapshot_id = self.snapshot_id()
         plan_id = self.frozen_plan(snapshot_id)

@@ -62,7 +62,13 @@ def export_deliverable(params: dict[str, Any], context: dict[str, Any]) -> dict[
             for index, bid in enumerate(dict.fromkeys(benchmark_ids)):
                 value=store.get_fact("benchmark_result", bid)["payload"]
                 if value.get("service_instance_id") != service_id:
-                    raise ContractError("invalid_input", "导出实测不属于所选服务。")
+                    raise ContractError(
+                        "invalid_input",
+                        f"实测 {bid} 不属于所选服务 {service_id}。",
+                        {"benchmark_result_id": bid, "service_instance_id": service_id,
+                         "actual_service_instance_id": value.get("service_instance_id")},
+                        remediation="工作簿和证据包请按 service_instance_id 分组导出。跨服务汇总可先创建引用各组结果的报告，再用 report_bundle 和 report_id 导出。",
+                    )
                 measurement=value.get("measurement") or {}
                 rows.append({"scenario_id":"single-point","concurrency":value.get("workload",{}).get("concurrency"),
                              "planned_input_tokens":value.get("workload",{}).get("input_tokens"),

@@ -10,6 +10,8 @@ sys.path.insert(0, str(TESTS_ROOT.parent / "src"))
 sys.path.insert(0, str(TESTS_ROOT))
 
 from bittune_core.compare import compare_results  # noqa: E402
+from bittune_core.contracts import ContractError  # noqa: E402
+from bittune_core.deliverable import export_deliverable  # noqa: E402
 from test_services_fake_docker import FakeCore  # noqa: E402
 
 RUN = "run-00000000-0000-4000-8000-000000000000"
@@ -76,6 +78,29 @@ class FingerprintCompareTest(unittest.TestCase):
 
     def compare(self, left: str, right: str, **params) -> dict:
         return self.core.request(compare_results, {"benchmark_result_ids": [left, right], "objective": "requests_per_second", **params})["data"]["comparison"]
+
+    def test_composite_objective_suggests_a_measured_key(self) -> None:
+        self.snapshot("snapshot-base", "NVIDIA L40S")
+        left = self.result("bench-00000000-0000-4000-8000-000000000001", "snapshot-base",
+                           metrics={"output_tokens_per_second": 0, "requests_per_second": 12})
+        right = self.result("bench-00000000-0000-4000-8000-000000000002", "snapshot-base",
+                            metrics={"output_tokens_per_second": 15, "requests_per_second": 13})
+        with self.assertRaises(ContractError) as invalid:
+            self.compare(left, right, objective="吞吐最大且成功率 100%", record=True)
+        self.assertIn("requests_per_second", invalid.exception.remediation)
+        self.assertIn("hypothesis", invalid.exception.remediation)
+        self.assertEqual(self.core.store.list_facts("experiment"), [])
+
+    def test_mixed_export_identifies_the_mismatched_result_and_service(self) -> None:
+        left = self.result("bench-00000000-0000-4000-8000-000000000001", None, service_instance_id="service-a")
+        right = self.result("bench-00000000-0000-4000-8000-000000000002", None, service_instance_id="service-b")
+        with self.assertRaises(ContractError) as mismatch:
+            self.core.request(export_deliverable, {
+                "intent": "evidence_pack", "service_instance_id": "service-a", "benchmark_result_ids": [left, right],
+            })
+        self.assertEqual(mismatch.exception.details["benchmark_result_id"], right)
+        self.assertEqual(mismatch.exception.details["actual_service_instance_id"], "service-b")
+        self.assertIn("report_bundle", mismatch.exception.remediation)
 
     def test_same_card_different_snapshot_row_is_claimable(self) -> None:
         self.snapshot("snapshot-left", "NVIDIA L40S", driver="550.54.15", cuda="12.4")

@@ -117,10 +117,18 @@ def _create(params: dict[str, Any], store: CoreStore, run: ManagedRun, cancellat
             "message": "draft 已保存；调用 plan_deployment(action=validate) 做确定性校验。",
         },
     }
+    warnings = []
     if copied is not None:
         plan["derived_from"] = copied["plan_id"]
+        if params.get("serving_spec") is None:
+            warnings.append("本草案沿用原计划的服务参数。goal 仅记录目标，调参请显式传入完整的 serving_spec。")
+        else:
+            reset = [key for key, value in copied["serving_spec"].items()
+                     if key not in params["serving_spec"] and serving_spec.get(key) != value]
+            if reset:
+                warnings.append(f"serving_spec 会整体替换，以下未填写的参数未沿用原值，请在冻结前核对：{'、'.join(reset)}。")
     store.put_deployment_plan(plan, run.run_id)
-    return run.success(f"Draft 计划 {plan_id} 已保存，尚未校验。", {"plan": plan})
+    return run.success(f"Draft 计划 {plan_id} 已保存，尚未校验。", {"plan": plan}, warnings)
 
 
 def _copied_plan(store: CoreStore, plan_id: Any) -> dict[str, Any] | None:

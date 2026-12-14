@@ -72,6 +72,7 @@ export interface ProviderConfigInput {
 
 export type AuthStatus = {
 	configured: boolean;
+	envVarNames?: string[];
 	source?: "stored" | "runtime" | "environment" | "fallback" | "models_json_key" | "models_json_command";
 	label?: string;
 };
@@ -565,8 +566,8 @@ export function configuredRequestAuthStatus(
 	const names = getConfigValueEnvVarNames(value);
 	if (names.length > 0) {
 		return isConfigValueConfigured(value)
-			? { configured: true, source: "environment", label: names.join(", ") }
-			: { configured: false };
+			? { configured: true, source: "environment", label: names.join(", "), envVarNames: names }
+			: { configured: false, envVarNames: names };
 	}
 	return { configured: true, source: extension?.apiKey !== undefined ? "fallback" : "models_json_key" };
 }

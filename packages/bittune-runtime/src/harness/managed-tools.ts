@@ -145,8 +145,8 @@ const Schemas = {
 						Type.Literal("user_specified"),
 						Type.Literal("none"),
 					], { description: "先验从哪来。仅 create 必填" }),
-						based_on_plan_id: optionalString("把已有计划的模型、引擎和服务参数抄进新草稿。不修改原计划"),
-					goal: optionalString("部署目标（一句话）"),
+						based_on_plan_id: optionalString("继承原计划的模型、引擎和服务参数。传入 serving_spec 会整体替换，请保留其余所需参数"),
+					goal: optionalString("文字目标不会修改配置。调参时显式传入完整 serving_spec"),
 					rationale: optionalString("方案理由"),
 					model_ref: Type.Optional(MODEL_REF),
 						runtime_spec: Type.Optional(RUNTIME_SPEC),
@@ -201,7 +201,7 @@ const Schemas = {
 			service_instance_id: Type.String({ description: "受管服务 ID" }),
 			profile_id: optionalString("档案 id；省略则取该服务最新一组"),
 			suite_result_id: optionalString("精确选择已有suite，与benchmark_result_ids二选一；不改事实"),
-			benchmark_result_ids: Type.Optional(Type.Array(Type.String(), { minItems: 1, description: "导出该服务的指定单点实测；与suite_result_id二选一" })),
+			benchmark_result_ids: Type.Optional(Type.Array(Type.String(), { minItems: 1, description: "所有结果必须属于指定的 service_instance_id，跨服务请分组导出。与 suite_result_id 二选一" })),
 		},
 		{ additionalProperties: false },
 	), Type.Object({
@@ -212,7 +212,7 @@ const Schemas = {
 		Type.Object(
 			{
 				benchmark_result_ids: Type.Array(Type.String(), { minItems: 2, description: "要比较的单点结果 ID（至少两个）" }),
-				objective: optionalString("比较目标（必须是已实测指标）"),
+				objective: optionalString("各组共有的单个实测指标名，如 output_tokens_per_second。附加门槛写入 hypothesis 并另行核验"),
 				hypothesis: optionalString("比较假设"),
 				record: Type.Optional(Type.Boolean()),
 			},
@@ -226,7 +226,7 @@ const Schemas = {
 					concurrency: Type.Integer({ minimum: 1 }),
 					repeat: Type.Optional(Type.Integer({ minimum: 1 })),
 				}, { additionalProperties: false }), { minItems: 2 }),
-				objective: optionalString("比较目标"),
+				objective: optionalString("各工作点共有的单个实测指标名，如 goodput_req_per_s。附加门槛写入 hypothesis 并另行核验"),
 				hypothesis: optionalString("比较假设"),
 				record: Type.Optional(Type.Boolean()),
 			},

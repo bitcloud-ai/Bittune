@@ -20,6 +20,11 @@
 API Key 环境变量由 `bittune configure --api-key-env` 指定；默认名称为
 `BITTUNE_AGENT_LLM_API_KEY`。不要把密钥写入项目文件或 Shell 历史。
 
+同一台机器有多个安装时，在启动 Bittune 的终端运行 `bittune doctor`。用
+`CLI entry` 和 `Agent directory` 区分入口和配置目录。如果认证状态为
+`missing`，核对 `Agent API key environment` 中的变量名，并确认当前进程能继承该变量。
+此处只显示变量名。
+
 旧版本的 `~/.bittune/state/bittune.db` 不会被读取、迁移或改写；Phase 1 的
 Harness 只使用 `~/.bittune/core`。
 
@@ -87,6 +92,23 @@ inspect_environment → plan_deployment（校验、确认、冻结）→ deploy_
 benchmark_service → compare_results → write_report，随时用 inspect_records 回查
 Run、Artifact 与事实。用户确认发生在冻结计划与启停受管服务之前，不存在可被
 伪造的 `approved` 字段。
+
+### 部署与调优常见问题
+
+- 如果在 vLLM 的帮助命令中遇到 `Failed to infer device type`，先核对实际使用的
+  Core 版本。当前版本在临时容器中用 `VLLM_TARGET_DEVICE=cpu` 读取帮助，
+  正式服务按冻结计划选择 GPU。无需为读取帮助修改 Docker 的全局默认运行时。
+- 核对参数是否下发时，查看服务记录中的 `engine_args`。例如镜像未列出
+  `--swap-space` 时，计划中的默认值 `swap_space_gib=4` 会保留，启动时会提示省略。
+  指定其他值时，Core 会在启动前报告镜像不支持该参数。
+- 通过 `based_on_plan_id` 新建候选时，`goal` 只记录意图。请复制原计划的完整
+  `serving_spec`，修改目标字段后再传入。仅传部分字段会整体替换服务配置，
+  可能丢掉原有 GPU 选择。冻结前核对草案返回值。
+- `compare_results` 的 `objective` 填一个各组共有的数值指标名，例如
+  `output_tokens_per_second`。写入 `hypothesis` 的成功率和延迟门槛需要单独核验。
+- `export_deliverable` 按 `service_instance_id` 分组导出工作簿或证据包。
+  如需一份跨服务交付件，先创建引用各组结果的报告，再传 `intent=report_bundle`
+  和 `report_id`，省略服务与实测 ID。
 
 ## 确认偏好（Phase 3）
 

@@ -95,7 +95,8 @@ def _start(params: dict[str, Any], store: CoreStore, run: ManagedRun, cancellati
     run.progress("读取所选镜像的 CLI 能力…")
     cli = inspect_image_cli(runtime_spec["runtime_kind"], lambda args, timeout_seconds=60: run_command(args, timeout_seconds=timeout_seconds, cancellation=cancellation), image["run_reference"])
     run.artifact(f"{runtime_spec['runtime_kind']}-cli-profile", cli["diagnostics"][-64_000:])
-    engine_args = adapter.compile_engine_args(serving_spec, cli["flags"])
+    warnings: list[str] = []
+    engine_args = adapter.compile_engine_args(serving_spec, cli["flags"], warnings=warnings)
 
     service_id = f"service-{uuid.uuid4()}"
     container_name = f"bittune-{service_id}"
@@ -194,7 +195,7 @@ def _start(params: dict[str, Any], store: CoreStore, run: ManagedRun, cancellati
         run.progress("跳过 Ready 等待（ready_timeout_seconds=0）。")
 
     summary = f"受管 {runtime_spec['runtime_kind']} 服务 {service_id} 已{' Ready' if ready_timeout > 0 else ' 启动'}（endpoint {service['endpoint']}）。"
-    return run.success(summary, {"service": service})
+    return run.success(summary, {"service": service}, warnings)
 
 
 def _require_managed_row(store: CoreStore, service_id: str) -> dict[str, Any]:
